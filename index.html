@@ -3,13 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Путешествие в черную дыру</title>
+    <title>Сингулярность: Интерактив</title>
     <style>
-        /* --- CORE LAYOUT --- */
-        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Courier New', monospace; }
-        canvas { display: block; width: 100vw; height: 100vh; }
+        /* --- LAYOUT --- */
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Courier New', monospace; user-select: none; }
+        canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+        canvas:active { cursor: grabbing; }
 
-        /* --- UI LAYER --- */
+        /* --- UI LAYERS --- */
         #ui-layer {
             position: absolute;
             top: 0; left: 0; width: 100%; height: 100%;
@@ -21,38 +22,36 @@
             z-index: 10;
         }
 
-        /* --- TITLES --- */
+        /* --- TEXT STYLES --- */
         .title-container {
             text-align: center;
             color: #fff;
-            text-shadow: 0 0 30px rgba(200, 100, 50, 0.8); /* Более теплый оттенок */
-            opacity: 0;
-            transition: opacity 2s ease-in-out;
+            text-shadow: 0 0 30px rgba(200, 100, 50, 0.8);
+            transition: opacity 1.5s ease-in-out;
         }
         .title-main {
-            font-size: 3.5rem;
-            letter-spacing: 8px;
+            font-size: 4rem;
+            letter-spacing: 10px;
             font-weight: bold;
             margin: 0;
             text-transform: uppercase;
             animation: glitch 4s infinite alternate;
         }
         .title-sub {
-            font-size: 1.1rem;
+            font-size: 1.2rem;
             letter-spacing: 4px;
-            color: #ccc;
-            margin-top: 15px;
-            text-transform: uppercase;
+            color: #aaa;
+            margin-top: 10px;
         }
 
-        /* --- INFO CARDS --- */
+        /* --- INFO CARD --- */
         .info-card {
             position: absolute;
             bottom: 60px;
             left: 60px;
             max-width: 400px;
             background: rgba(10, 10, 15, 0.7);
-            border-left: 3px solid #ff9900; /* Оранжевый акцент */
+            border-left: 3px solid #ff9900;
             padding: 25px;
             backdrop-filter: blur(8px);
             color: #eee;
@@ -73,40 +72,59 @@
             letter-spacing: 2px;
             font-weight: bold;
         }
-        .info-text {
-            font-size: 0.95rem;
-            line-height: 1.6;
-            margin: 0;
-            color: #ddd;
-        }
+        .info-text { font-size: 0.95rem; line-height: 1.6; margin: 0; color: #ddd; }
 
-        /* --- PROGRESS BAR --- */
-        #progress-container {
+        /* --- CONTROLS HINT --- */
+        #controls-hint {
             position: absolute;
-            bottom: 0; left: 0; width: 100%; height: 3px;
-            background: #000;
+            bottom: 30px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 0.9rem;
+            opacity: 0;
+            transition: opacity 1s;
+            pointer-events: none;
         }
-        #progress-bar {
-            height: 100%;
+        #controls-hint b { color: #fff; }
+
+        /* --- SKIP BUTTON --- */
+        #skip-btn {
+            position: absolute;
+            top: 20px; right: 20px;
+            color: rgba(255,255,255,0.4);
+            border: 1px solid rgba(255,255,255,0.2);
+            padding: 8px 16px;
+            cursor: pointer;
+            pointer-events: auto;
+            font-family: inherit;
+            font-size: 0.8rem;
+            background: transparent;
+            transition: 0.3s;
+            z-index: 20;
+        }
+        #skip-btn:hover { color: #fff; border-color: #fff; background: rgba(255,255,255,0.1); }
+        .hidden { display: none; }
+
+        /* --- PROGRESS --- */
+        #progress-line {
+            position: absolute;
+            bottom: 0; left: 0; width: 0%; height: 3px;
             background: linear-gradient(90deg, #ff4400, #ffaa00);
-            width: 0%;
-            transition: width 0.1s linear;
             box-shadow: 0 0 15px #ff5500;
+            transition: opacity 0.5s;
         }
 
-        /* --- ANIMATIONS --- */
         @keyframes glitch {
             0% { text-shadow: 3px 3px 0px #ff0055, -3px -3px 0px #00aaff; opacity: 0.9; }
             90% { text-shadow: 3px 3px 0px #ff0055, -3px -3px 0px #00aaff; opacity: 0.95; }
-            92% { text-shadow: -3px 3px 0px #ff0055, 3px -3px 0px #00aaff; opacity: 0.6; }
-            94% { text-shadow: 0px 0px 0px transparent; opacity: 1; }
             100% { text-shadow: 3px -3px 0px #ff0055, -3px 3px 0px #00aaff; opacity: 1; }
         }
     </style>
 </head>
 <body>
 
-    <!-- SHADERS -->
+    <!-- SHADER -->
     <script type="x-shader/x-vertex" id="vertexShader">
         varying vec2 vUv;
         void main() {
@@ -118,7 +136,7 @@
     <script type="x-shader/x-fragment" id="fragmentShader">
         uniform float iTime;
         uniform vec2 iResolution;
-        uniform vec2 iCamRot;
+        uniform vec2 iCamRot; // x=Pitch, y=Yaw
         uniform float iZoom;
 
         varying vec2 vUv;
@@ -129,9 +147,7 @@
         #define BH_RADIUS 1.5
         #define DISK_INNER 2.1
         #define DISK_OUTER 9.5
-        
-        // Увеличена скорость анимации жидкости
-        #define FLUID_SPEED 2.5 
+        #define FLUID_SPEED 2.0 
         
         // --- NOISE FUNCTIONS ---
         float hash(float n) { return fract(sin(n) * 43758.5453123); }
@@ -147,11 +163,10 @@
                            mix(hash(n + 170.0), hash(n + 171.0), f.x), f.y), f.z);
         }
 
-        // Fractal Brownian Motion
         float fbm(vec3 p) {
             float f = 0.0;
             float amp = 0.5;
-            for(int i = 0; i < 5; i++) { // Увеличена детализация (было 4 шага)
+            for(int i = 0; i < 5; i++) { 
                 f += amp * noise(p);
                 p *= 2.02;
                 amp *= 0.5;
@@ -168,11 +183,9 @@
         void main() {
             vec2 uv = (vUv - 0.5) * iResolution / iResolution.y;
 
-            // Camera Setup
+            // --- CAMERA ---
             float zoom = iZoom;
             vec3 ro = vec3(0.0, 0.0, -zoom);
-            
-            // Rotation
             ro.yz *= rot(iCamRot.x); 
             ro.xz *= rot(iCamRot.y); 
 
@@ -182,7 +195,7 @@
             vec3 up = cross(fwd, right);
             vec3 rd = normalize(fwd + uv.x * right + uv.y * up);
 
-            // Raymarching
+            // --- RAYMARCHING ---
             vec3 col = vec3(0.0);
             vec3 pos = ro;
             vec3 dir = rd;
@@ -196,12 +209,12 @@
                 float d2 = dot(pos, pos);
                 float d = sqrt(d2);
                 
-                // Сильное гравитационное линзирование
+                // Гравитационное линзирование (Сильное)
                 vec3 gravity = -normalize(pos) * (5.0 / d2); 
                 dir += gravity * 0.1; 
                 dir = normalize(dir); 
                 
-                float stepSize = max(0.03, d * 0.03); // Более мелкий шаг для качества
+                float stepSize = max(0.03, d * 0.03); 
                 
                 pos += dir * stepSize;
                 totalDist += stepSize;
@@ -211,11 +224,10 @@
                     break; 
                 }
                 
-                // --- ACCRETION DISK VISUALS ---
+                // Аккреционный диск (Турбулентный)
                 float distToPlane = abs(pos.y);
                 
                 if(distToPlane < 1.0 && d > DISK_INNER && d < DISK_OUTER) {
-                    // Плотность диска
                     float density = smoothstep(DISK_OUTER, DISK_OUTER - 3.0, d);
                     density *= smoothstep(DISK_INNER, DISK_INNER + 0.2, d);
                     density *= exp(-distToPlane * distToPlane * 8.0);
@@ -223,36 +235,32 @@
                     if(density > 0.01) {
                         float angle = atan(pos.z, pos.x);
                         float radius = length(pos.xz);
-                        
-                        // Анимация вращения
                         float spinSpeed = 4.0 / radius; 
                         float rotAngle = iTime * FLUID_SPEED * spinSpeed + angle;
                         
-                        // Шум для текстуры газа (добавлен iTime в Z координату для "кипения")
+                        // Z-координата меняется со временем для эффекта "кипения"
                         vec3 noisePos = vec3(radius * 2.5, rotAngle * 2.0, pos.y * 5.0 + iTime * 0.5);
                         float gas = fbm(noisePos);
                         
-                        // Эффект Доплера (сдвиг цвета при движении)
+                        // Доплер
                         vec3 tangent = normalize(cross(vec3(0,1,0), normalize(pos)));
                         float doppler = dot(dir, tangent);
                         
-                        // Цветовая палитра (Interstellar style)
-                        vec3 cHot = vec3(0.4, 0.7, 1.0) * 3.0; // Яркий сине-белый
-                        vec3 cMid = vec3(1.0, 0.5, 0.1);       // Оранжевый
-                        vec3 cCold = vec3(0.5, 0.1, 0.05);     // Темно-красный
+                        // Цвета (Интерстеллар)
+                        vec3 cHot = vec3(0.4, 0.7, 1.0) * 3.0; 
+                        vec3 cMid = vec3(1.0, 0.5, 0.1);       
+                        vec3 cCold = vec3(0.5, 0.1, 0.05);     
                         
                         vec3 gasCol = mix(cMid, cHot, smoothstep(0.0, 0.9, doppler));
                         gasCol = mix(gasCol, cCold, smoothstep(0.0, -0.9, doppler));
                         
-                        // Добавляем вариативность яркости
                         float alpha = density * (0.3 + gas * 0.9) * 0.2;
                         accDisk += gasCol * alpha * (1.0 - length(accDisk));
                     }
                 }
                 
-                // Photon Ring Glow (Свечение вокруг тени)
+                // Фотонное кольцо (Свечение)
                 if (d > BH_RADIUS && d < BH_RADIUS * 1.5) {
-                     // Пульсирующее свечение
                      float pulse = 1.0 + sin(iTime * 2.0) * 0.1;
                      accGlow += (0.03 * pulse) / (abs(d - BH_RADIUS * 1.2) + 0.02);
                 }
@@ -260,68 +268,79 @@
                 if(totalDist > MAX_DIST) break;
             }
             
-            // --- BACKGROUND (Stars) ---
+            // --- ФОН (Звезды) ---
             vec3 starDir = normalize(dir);
             vec3 starCoord = starDir * 150.0; 
             float rawNoise = noise(starCoord);
             float stars = pow(clamp(rawNoise, 0.0, 1.0), 100.0) * 2.0;
-            
-            // Мерцание звезд
             float twinkle = 0.8 + 0.2 * sin(starCoord.x * 10.0 + iTime);
             vec3 starCol = vec3(stars * twinkle);
 
+            // Если попали в горизонт событий - там звезд нет (чернота космоса)
             if(hitEventHorizon) {
                 starCol = vec3(0.0);
             }
             
+            // Композиция
             col = starCol + accDisk;
-            // Bloom effect (мягкое свечение)
+            
+            // Bloom поверх всего (даже поверх черноты по краям)
             col += vec3(1.0, 0.7, 0.5) * accGlow * 0.05; 
             
-            // Tone mapping (ACES approximation for nice contrast)
+            // Tone mapping
             col = col * 0.8;
             col = col / (col + vec3(1.0)); 
-            col = pow(col, vec3(0.4545)); // Gamma correction
+            col = pow(col, vec3(0.4545));
             
             gl_FragColor = vec4(col, 1.0);
         }
     </script>
 
-    <!-- DOM OVERLAY -->
+    <!-- UI OVERLAY -->
     <div id="ui-layer">
+        <div id="skip-btn">Управление</div>
+
         <div id="cinematic-title" class="title-container" style="opacity: 1;">
             <h1 class="title-main">Путешествие<br>в черную дыру</h1>
-            <div class="title-sub">Интерактивная симуляция</div>
+            <div class="title-sub">Симуляция пространства-времени</div>
         </div>
 
         <div id="info-card" class="info-card">
-            <h3 class="info-title" id="card-title">Заголовок</h3>
-            <p class="info-text" id="card-desc">Описание...</p>
+            <h3 class="info-title" id="card-title">Info</h3>
+            <p class="info-text" id="card-desc">Desc</p>
         </div>
     </div>
     
-    <div id="progress-container">
-        <div id="progress-bar"></div>
+    <div id="controls-hint">
+        <p>СВОБОДНЫЙ ПОЛЕТ</p>
+        <p>Левая кнопка мыши: <b>Вращение</b> &nbsp;|&nbsp; Колесо: <b>Зум</b></p>
     </div>
+
+    <div id="progress-line"></div>
 
     <!-- THREE.JS -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
     <script>
-        // --- 1. SCENE SETUP ---
+        // 1. ИНИЦИАЛИЗАЦИЯ SCENE
         const scene = new THREE.Scene();
         const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        const renderer = new THREE.WebGLRenderer();
         renderer.setSize(window.innerWidth, window.innerHeight);
         document.body.appendChild(renderer.domElement);
 
         const geometry = new THREE.PlaneGeometry(2, 2);
         
+        // Старт подальше, чтобы оценить масштаб
+        const startZoom = 35.0;
+        const startPitch = 0.3;
+        const startYaw = 0.0;
+
         const uniforms = {
             iTime: { value: 0 },
             iResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
-            iCamRot: { value: new THREE.Vector2(0, 0) },
-            iZoom: { value: 30.0 }
+            iCamRot: { value: new THREE.Vector2(startPitch, startYaw) }, 
+            iZoom: { value: startZoom }
         };
 
         const material = new THREE.ShaderMaterial({
@@ -330,187 +349,171 @@
             uniforms: uniforms
         });
 
-        const mesh = new THREE.Mesh(geometry, material);
-        scene.add(mesh);
+        scene.add(new THREE.Mesh(geometry, material));
 
-        // --- 2. CINEMATIC SEQUENCE ---
-        
-        const TOUR_SEQUENCE = [
+        // 2. СЦЕНАРИЙ (Cinematic Intro)
+        const SEQUENCE = [
             {
-                id: "intro",
-                startTime: 0,
-                duration: 6000,
-                // Начало издалека
-                cam: { zoom: 35.0, pitch: 0.3, yaw: 0.0 },
-                ui: { titleOpacity: 1, card: null }
+                start: 0, duration: 6000,
+                cam: { z: 35.0, p: 0.3, y: 0.0 },
+                ui: { title: 1, card: null }
             },
             {
-                id: "approach",
-                startTime: 6000,
-                duration: 6000,
-                // Плавное приближение
-                cam: { zoom: 14.0, pitch: 0.5, yaw: 1.0 }, 
+                start: 6000, duration: 6000,
+                cam: { z: 14.0, p: 0.5, y: 1.0 }, 
                 ui: { 
-                    titleOpacity: 0, 
-                    card: {
-                        title: "Аккреционный Диск",
-                        desc: "Перегретая материя, вращающаяся вокруг дыры с околосветовой скоростью. Трение разогревает газ до миллионов градусов, заставляя его светиться."
-                    }
+                    title: 0, 
+                    card: { t: "Аккреционный Диск", d: "Материя, разогнанная до околосветовых скоростей. Турбулентность и трение разогревают газ до миллионов градусов." } 
                 }
             },
             {
-                id: "warp",
-                startTime: 12000,
-                duration: 8000,
-                // Вид сбоку
-                cam: { zoom: 10.0, pitch: 0.1, yaw: 2.5 }, 
+                start: 12000, duration: 5000,
+                cam: { z: 10.0, p: 0.1, y: 2.5 }, // Вид сбоку (линзирование)
                 ui: { 
-                    titleOpacity: 0, 
-                    card: {
-                        title: "Искривление Света",
-                        desc: "Гравитация настолько сильна, что мы видим заднюю часть диска, поднятую вверх. Сама структура пространства-времени деформируется."
-                    }
+                    title: 0, 
+                    card: { t: "Искривление Света", d: "Гравитация настолько сильна, что мы видим заднюю часть диска, поднятую вверх." } 
                 }
             },
             {
-                id: "orbit",
-                startTime: 20000,
-                duration: 10000,
-                // Близко и сверху
-                cam: { zoom: 6.0, pitch: 1.3, yaw: 4.0 }, 
-                ui: { 
-                    titleOpacity: 0, 
-                    card: {
-                        title: "Орбитальный Дрейф",
-                        desc: "Находясь на безопасном расстоянии, мы переходим в режим стабильной орбиты. Наблюдайте за бесконечным танцем света и тьмы."
-                    }
-                }
-            },
-            {
-                id: "drift",
-                startTime: 30000,
-                duration: 999999, // Вечный режим
-                // Параметры здесь будут игнорироваться в пользу автоматического движения
-                cam: null, 
-                ui: { titleOpacity: 0, card: null }
+                start: 17000, duration: 3000,
+                cam: { z: 25.0, p: 0.2, y: 3.0 }, // Отлет назад
+                ui: { title: 0, card: null }
             }
         ];
 
-        let tourStartTime = Date.now();
-        
-        // Текущие координаты камеры
-        let curZoom = 40.0;
-        let curPitch = 0.0;
-        let curYaw = 0.0;
-        
-        // Целевые координаты (для интерполяции)
-        let targetZoom = 40.0;
-        let targetPitch = 0.0;
-        let targetYaw = 0.0;
+        const TOTAL_DURATION = 20000; 
 
-        // --- 3. UI HELPERS ---
+        // Состояние
+        let isInteractive = false;
+        let startTime = Date.now();
+        
+        // Координаты
+        let curZ = startZoom;
+        let curP = startPitch;
+        let curY = startYaw;
+
+        let targetZ = startZoom;
+        let targetP = startPitch;
+        let targetY = startYaw;
+
+        // UI Elements
         const uiTitle = document.getElementById('cinematic-title');
         const uiCard = document.getElementById('info-card');
-        const uiCardTitle = document.getElementById('card-title');
-        const uiCardDesc = document.getElementById('card-desc');
-        const progressBar = document.getElementById('progress-bar');
-        let lastSceneId = "";
+        const uiHint = document.getElementById('controls-hint');
+        const skipBtn = document.getElementById('skip-btn');
+        const progLine = document.getElementById('progress-line');
+        
+        // 3. INTERACTION LOGIC
+        let isDragging = false;
+        let lastX = 0, lastY = 0;
 
-        function updateDOM(scene) {
-            // Прогресс бар только для вступительной части
-            const totalDur = 30000;
-            const now = Date.now() - tourStartTime;
-            const pct = Math.min(100, (now / totalDur) * 100);
-            progressBar.style.width = (now < totalDur) ? `${pct}%` : '100%';
-            if (now >= totalDur) progressBar.style.opacity = '0'; // Скрыть в конце
-
-            if (scene.id === lastSceneId) return;
-            lastSceneId = scene.id;
-
-            uiTitle.style.opacity = scene.ui.titleOpacity;
-
-            if (scene.ui.card) {
-                uiCardTitle.innerText = scene.ui.card.title;
-                uiCardDesc.innerText = scene.ui.card.desc;
-                uiCard.classList.add('visible');
-            } else {
-                uiCard.classList.remove('visible');
+        window.addEventListener('mousedown', e => {
+            if(isInteractive) {
+                isDragging = true;
+                lastX = e.clientX;
+                lastY = e.clientY;
+                document.body.style.cursor = 'grabbing';
             }
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+            document.body.style.cursor = 'grab';
+        });
+
+        window.addEventListener('mousemove', e => {
+            if(isInteractive && isDragging) {
+                const dx = e.clientX - lastX;
+                const dy = e.clientY - lastY;
+                targetY -= dx * 0.005;
+                targetP += dy * 0.005;
+                targetP = Math.max(-1.5, Math.min(1.5, targetP));
+                lastX = e.clientX;
+                lastY = e.clientY;
+            }
+        });
+
+        window.addEventListener('wheel', e => {
+            if(isInteractive) {
+                targetZ += e.deltaY * 0.02;
+                targetZ = Math.max(3.0, Math.min(70.0, targetZ));
+            }
+        });
+
+        skipBtn.addEventListener('click', () => {
+            enableInteraction();
+        });
+
+        function enableInteraction() {
+            if(isInteractive) return;
+            isInteractive = true;
+            
+            uiTitle.style.opacity = 0;
+            uiCard.classList.remove('visible');
+            skipBtn.classList.add('hidden');
+            progLine.style.opacity = 0;
+
+            uiHint.style.opacity = 1;
+            
+            targetZ = curZ;
+            targetP = curP;
+            targetY = curY;
         }
 
-        // --- 4. INTERACTION (Optional overrides) ---
-        let userRotOffset = 0;
-        let userPitchOffset = 0;
-        
-        window.addEventListener('mousemove', (e) => {
-            // Немного параллакса от мыши для живости
-            userRotOffset = (e.clientX / window.innerWidth - 0.5) * 0.5;
-            userPitchOffset = (e.clientY / window.innerHeight - 0.5) * 0.5;
-        });
+        // 4. ANIMATION LOOP
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const now = Date.now();
+            const elapsed = now - startTime;
+            const timeSec = elapsed * 0.001;
+
+            if (!isInteractive) {
+                if (elapsed > TOTAL_DURATION) {
+                    enableInteraction();
+                } else {
+                    progLine.style.width = (elapsed / TOTAL_DURATION * 100) + '%';
+
+                    let sceneData = SEQUENCE[0];
+                    for(let s of SEQUENCE) {
+                        if(elapsed >= s.start && elapsed < s.start + s.duration) {
+                            sceneData = s;
+                            break;
+                        }
+                    }
+                    
+                    targetZ = sceneData.cam.z;
+                    targetP = sceneData.cam.p;
+                    targetY = sceneData.cam.y;
+
+                    uiTitle.style.opacity = sceneData.ui.title;
+                    if(sceneData.ui.card) {
+                        document.getElementById('card-title').innerText = sceneData.ui.card.t;
+                        document.getElementById('card-desc').innerText = sceneData.ui.card.d;
+                        uiCard.classList.add('visible');
+                    } else {
+                        uiCard.classList.remove('visible');
+                    }
+                }
+            }
+
+            // Плавность движения
+            const smooth = 0.04;
+            curZ += (targetZ - curZ) * smooth;
+            curP += (targetP - curP) * smooth;
+            curY += (targetY - curY) * smooth;
+
+            uniforms.iTime.value = timeSec;
+            uniforms.iZoom.value = curZ;
+            uniforms.iCamRot.value.set(curP, curY);
+
+            renderer.render(scene, camera);
+        }
 
         window.addEventListener('resize', () => {
             renderer.setSize(window.innerWidth, window.innerHeight);
             uniforms.iResolution.value.set(window.innerWidth, window.innerHeight);
         });
-
-        // --- 5. ANIMATION LOOP ---
-
-        function animate() {
-            requestAnimationFrame(animate);
-            
-            const now = Date.now();
-            const elapsedTime = now - tourStartTime;
-            const timeSec = elapsedTime * 0.001;
-            
-            // Определяем текущую сцену
-            let currentScene = TOUR_SEQUENCE[TOUR_SEQUENCE.length - 1];
-            for(let i = 0; i < TOUR_SEQUENCE.length; i++) {
-                if (elapsedTime >= TOUR_SEQUENCE[i].startTime && 
-                    elapsedTime < TOUR_SEQUENCE[i].startTime + TOUR_SEQUENCE[i].duration) {
-                    currentScene = TOUR_SEQUENCE[i];
-                    break;
-                }
-            }
-
-            updateDOM(currentScene);
-
-            // ЛОГИКА КАМЕРЫ
-            
-            if (currentScene.id === "drift") {
-                // --- РЕЖИМ ВЕЧНОГО ПОЛЕТА ---
-                // Медленное постоянное вращение
-                targetYaw += 0.002; 
-                // Медленное покачивание вверх-вниз (синусоида)
-                targetPitch = Math.sin(timeSec * 0.3) * 0.4;
-                // Медленный "пульс" зума
-                targetZoom = 7.0 + Math.sin(timeSec * 0.2) * 1.5;
-                
-            } else if (currentScene.cam) {
-                // --- РЕЖИМ СЦЕНАРИЯ ---
-                targetZoom = currentScene.cam.zoom;
-                targetPitch = currentScene.cam.pitch;
-                targetYaw = currentScene.cam.yaw;
-            }
-
-            // Плавная интерполяция движения (LERP)
-            // 0.02 = очень плавно и кинематографично
-            const smooth = 0.02; 
-            curZoom += (targetZoom - curZoom) * smooth;
-            
-            // Смешиваем автоматическое движение и легкое влияние мыши
-            let finalPitch = targetPitch + userPitchOffset;
-            let finalYaw = targetYaw + userRotOffset;
-
-            curPitch += (finalPitch - curPitch) * smooth;
-            curYaw += (finalYaw - curYaw) * smooth;
-
-            // Обновление шейдера
-            uniforms.iTime.value = timeSec;
-            uniforms.iZoom.value = curZoom;
-            uniforms.iCamRot.value.set(curPitch, curYaw);
-
-            renderer.render(scene, camera);
-        }
 
         animate();
 
